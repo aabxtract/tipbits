@@ -22,7 +22,7 @@ const TipJarClient = ({ recipientUsername }: TipJarClientProps) => {
 
     const { user: sender, sendTip, loading, login } = useWallet();
     const { toast } = useToast();
-    const [selectedAmount, setSelectedAmount] = useState<number | null>(0.005);
+    const [selectedAmount, setSelectedAmount] = useState<number | null>(0.00001);
     const [customAmount, setCustomAmount] = useState<string>('');
     const [isSuccess, setIsSuccess] = useState(false);
     const [txHash, setTxHash] = useState('');
@@ -73,7 +73,7 @@ const TipJarClient = ({ recipientUsername }: TipJarClientProps) => {
         setTimeout(() => setCopied(false), 2000);
     }
     
-    const predefinedAmounts = [0.001, 0.005, 0.01];
+    const predefinedAmounts = [0.00001, 0.00005, 0.0001];
 
     if (isSuccess) {
         return (
