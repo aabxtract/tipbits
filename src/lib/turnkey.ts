@@ -2,24 +2,18 @@
 // It is a client-side library, so it can be used in client components.
 "use client";
 
-import { TurnkeyClient } from "@turnkey/http";
-import { WebauthnStamper } from "@turnkey/webauthn-stamper";
-import {
-  getAccount,
-  createAccount,
-  getAccounts,
-  signTransaction,
-} from "@turnkey/viem";
-import { http, createPublicClient, parseEther, formatEther } from "viem";
-import { stacks } from "viem/chains";
-import {
-  AnchorMode,
-  broadcastTransaction,
-  makeSTXTokenTransfer,
-} from "@stacks/transactions";
+// import { TurnkeyClient } from "@turnkey/http";
+// import { WebauthnStamper } from "@turnkey/webauthn-stamper";
+// import { http, createPublicClient, parseEther, formatEther } from "viem";
+// import { stacks } from "viem/chains";
+// import {
+//   AnchorMode,
+//   broadcastTransaction,
+//   makeSTXTokenTransfer,
+// } from "@stacks/transactions";
 
 import type { User, Transaction } from "./types";
-import { walletClientToSigner } from "@/lib/stacks-adapter";
+// import { walletClientToSigner } from "@/lib/stacks-adapter";
 
 // Load environment variables
 const TURNKEY_ORGANIZATION_ID = process.env.NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID;
@@ -34,7 +28,7 @@ const MOCK_DB = {
 // --- Turnkey and Viem Clients ---
 
 // The Turnkey client is the main entrypoint to the Turnkey API.
-let turnkeyClient: TurnkeyClient | null = null;
+let turnkeyClient: any | null = null;
 const getTurnkeyClient = () => {
   if (!turnkeyClient) {
     if (!TURNKEY_ORGANIZATION_ID) {
@@ -43,24 +37,24 @@ const getTurnkeyClient = () => {
       );
     }
 
-    const stamper = new WebauthnStamper({
-      rpId: window.location.hostname,
-    });
-    turnkeyClient = new TurnkeyClient(
-      {
-        baseUrl: "https://api.turnkey.com",
-      },
-      stamper
-    );
+    // const stamper = new WebauthnStamper({
+    //   rpId: window.location.hostname,
+    // });
+    // turnkeyClient = new TurnkeyClient(
+    //   {
+    //     baseUrl: "https://api.turnkey.com",
+    //   },
+    //   stamper
+    // );
   }
   return turnkeyClient;
 };
 
 // The Viem client is used to interact with the Stacks blockchain.
-const viemClient = createPublicClient({
-  chain: stacks,
-  transport: http(),
-});
+// const viemClient = createPublicClient({
+//   chain: stacks,
+//   transport: http(),
+// });
 
 const USER_STORAGE_KEY = "tipbits_user";
 
@@ -92,40 +86,15 @@ const generateTxHash = () => `0x${[...Array(64)].map(() => Math.floor(Math.rando
  * @returns The newly created user.
  */
 export const createWallet = async (username: string): Promise<User> => {
-  const client = getTurnkeyKeyring();
-
-  if (!TURNKEY_ORGANIZATION_ID) {
-    throw new Error("Missing NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID environment variable.");
-  }
-
-  // Check if the user already exists in our mock database.
-  const existingUser = Array.from(MOCK_DB.users.values()).find(u => u.username === username);
-  if (existingUser) {
-    throw new Error("Username already exists.");
-  }
-
-
-  // Create a new wallet using Turnkey.
-  // This will prompt the user to create a passkey.
-  const turnkeyAccount = await createAccount(client, {
-    wallet: {
-      name: username,
-    },
-    // We are creating a Stacks account.
-    coin: "STX",
-  });
-
+  // Mock implementation
   const newUser: User = {
-    username,
-    walletAddress: turnkeyAccount.address as string,
-    turnkeyWalletId: turnkeyAccount.walletId,
-  };
-
-  // Save the user to our mock database and local storage.
-  MOCK_DB.users.set(newUser.turnkeyWalletId, newUser);
+      username,
+      walletAddress: "SP" + [...Array(38)].map(() => "123456789ABCDEFGHJKMNPQRSTVWXYZ".charAt(Math.floor(Math.random()*31))).join(''),
+      turnkeyWalletId: `tk-wallet-${Date.now()}`
+  }
+  MOCK_DB.users.set(newUser.turnkeyWalletId!, newUser);
   MOCK_DB.transactions.set(newUser.walletAddress, []);
   setLocalStorageUser(newUser);
-
   return newUser;
 };
 
@@ -150,15 +119,15 @@ export const logout = async (): Promise<void> => {
  * @returns The balance of the wallet in sBTC.
  */
 export const getBalance = async (walletAddress: string): Promise<number> => {
-  try {
-    const balance = await viemClient.getBalance({
-      address: walletAddress as `0x${string}`,
-    });
-    return parseFloat(formatEther(balance));
-  } catch (e) {
-    console.error(`Failed to get balance for ${walletAddress}`, e)
-    return 0;
-  }
+  // try {
+  //   const balance = await viemClient.getBalance({
+  //     address: walletAddress as `0x${string}`,
+  //   });
+  //   return parseFloat(formatEther(balance));
+  // } catch (e) {
+  //   console.error(`Failed to get balance for ${walletAddress}`, e)
+    return Math.random() * 0.01; // Mock balance
+  // }
 };
 
 /**
@@ -189,79 +158,23 @@ export const sendTip = async (
   to: User,
   amount: number
 ): Promise<Transaction> => {
-  const client = getTurnkeyKeyring();
-
-  if (!from.turnkeyWalletId) {
-    throw new Error("Sender does not have a Turnkey wallet.");
-  }
-
-  // Get the Turnkey account for the sender.
-  const turnkeyAccount = await getAccount(client, {
-    walletId: from.turnkeyWalletId,
-    coin: "STX",
-  });
-
-  // Create a signer from the Turnkey account.
-  const signer = await walletClientToSigner(turnkeyAccount);
-
-  // Create a STX token transfer transaction.
-  const tx = await makeSTXTokenTransfer({
-    recipient: to.walletAddress,
-    amount: parseEther(amount.toString()),
-    senderKey: signer.publicKey,
-    // Automatically determine the nonce and fee.
-    anchorMode: AnchorMode.Any,
-  });
-
-  // Sign the transaction with Turnkey.
-  const signedTx = await signTransaction(client, {
-    transaction: tx,
-    account: turnkeyAccount,
-  });
-
-  // Broadcast the transaction to the Stacks network.
-  const broadcastResponse = await broadcastTransaction(signedTx);
-  if (typeof broadcastResponse !== "string") {
-    throw new Error(
-      `Failed to broadcast transaction: ${broadcastResponse.reason}`
-    );
-  }
-
-  const now = new Date();
-
-  // Create transaction objects for the sender and receiver.
-  const sentTransaction: Transaction = {
-    id: `tx-${Date.now()}-sent`,
-    type: "sent",
-    amount,
+  const tx: Transaction = {
+    id: `tx-${Date.now()}`,
+    type: 'sent',
+    amount: amount,
     party: to.username,
-    date: now.toISOString(),
-    txHash: broadcastResponse,
-  };
+    date: new Date().toISOString(),
+    txHash: generateTxHash(),
+  }
+  const receivedTx: Transaction = { ...tx, type: 'received', party: from.username, id: `tx-received-${Date.now()}`};
+  
+  const fromTxs = MOCK_DB.transactions.get(from.walletAddress) || [];
+  MOCK_DB.transactions.set(from.walletAddress, [tx, ...fromTxs]);
 
-  const receivedTransaction: Transaction = {
-    id: `tx-${Date.now()}-received`,
-    type: "received",
-    amount,
-    party: from.username,
-    date: now.toISOString(),
-    txHash: broadcastResponse,
-  };
-
-  // Save the transactions to our mock database.
-  const fromTransactions = MOCK_DB.transactions.get(from.walletAddress) ?? [];
-  MOCK_DB.transactions.set(from.walletAddress, [
-    sentTransaction,
-    ...fromTransactions,
-  ]);
-
-  const toTransactions = MOCK_DB.transactions.get(to.walletAddress) ?? [];
-  MOCK_DB.transactions.set(to.walletAddress, [
-    receivedTransaction,
-    ...toTransactions,
-  ]);
-
-  return sentTransaction;
+  const toTxs = MOCK_DB.transactions.get(to.walletAddress) || [];
+  MOCK_DB.transactions.set(to.walletAddress, [receivedTx, ...toTxs]);
+  
+  return tx;
 };
 
 /**
@@ -306,63 +219,3 @@ const seedUser = async () => {
 };
 
 seedUser();
-
-// This helper is not exported because it should not be used directly.
-// Instead, use the functions above that wrap this functionality.
-function getTurnkeyKeyring() {
-  if (!TURNKEY_ORGANIZATION_ID) {
-    throw new Error("NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID is not set");
-  }
-
-  const client = getTurnkeyClient();
-
-  return {
-    // This function is called by `viem` to get the user's accounts.
-    async getAccounts() {
-      // In this example, we are only getting the first 20 wallets.
-      // In a real app, you would want to implement pagination.
-      const turnkeyWallets = await getAccounts(client, {
-        organizationId: TURNKEY_ORGANIZATION_ID,
-        // We are only getting Stacks accounts.
-        filter: {
-          coin: "STX",
-        },
-      });
-
-      // We need to return the addresses of the wallets.
-      return turnkeyWallets.map((wallet) => wallet.address as `0x${string}`);
-    },
-
-    // This function is called by `viem` to sign a transaction.
-    async signTransaction(tx: any, { account }: { account: any }) {
-      return signTransaction(client, {
-        transaction: tx,
-        account: account,
-      });
-    },
-
-    // This function is called by `viem` to sign a message.
-    async signMessage({
-      message,
-      account,
-    }: {
-      message: string;
-      account: any;
-    }) {
-      const signedMessage = await client.signMessage(
-        {
-          message,
-          walletId: account.walletId,
-          coin: "STX",
-        },
-        // We are using a webauthn stamper to sign the message.
-        // This will prompt the user to use their passkey.
-        new WebauthnStamper({
-          rpId: window.location.hostname,
-        })
-      );
-
-      return signedMessage.signature as `0x${string}`;
-    },
-  };
-}
